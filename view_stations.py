@@ -1,7 +1,7 @@
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="CESTEB - Dados de poluentes")
+st.set_page_config(page_title="CESTEB - Dados de poluentes", layout="wide")
 
 st.title("CESTEB - Dados de poluentes")
 
@@ -31,7 +31,54 @@ pols_out = pd.read_csv('pollu_cetesb_sp_boas.csv')
 pols_out['date'] = pd.to_datetime(pols_out['date'])
 # ---
 
-pm_tab, no_tab, no2_tab, nox_tab, o3_tab, raw_data_tab = st.tabs(["PM2.5", "NO", "NO2", "NOX", "O3", "Dados brutos"])
+dash_tab, pm_tab, no_tab, no2_tab, nox_tab, o3_tab, raw_data_tab = st.tabs(["Dashboard", "PM2.5", "NO", "NO2", "NOX", "O3", "Dados brutos"])
+
+# configurações pro dashboard
+# filtro de data mínima
+min_date = pols_out['date'].min()
+max_date = pols_out['date'].max()
+# filtro de poluentes
+pollutants = ['pm25', 'no', 'no2', 'nox', 'o3']
+pollutant_labels = {
+    'pm25': 'PM2.5',
+    'no': 'NO',
+    'no2': 'NO2',
+    'nox': 'NOX',
+    'o3': 'O3'
+}
+
+with dash_tab:
+    st.header("Dashboard")
+    st.write("Este é o dashboard principal.")
+
+    selected_date = st.date_input("Selecione uma data mínima", min_value=min_date, max_value=max_date, value=min_date)
+
+    selected_pollutants = st.multiselect(
+        "Selecione os poluentes",
+        options=pollutants, format_func=lambda p: pollutant_labels.get(p, p), default=pollutants
+    )
+
+    selected_stations = st.multiselect(
+        "Selecione as estações",
+        options=estacoes_boas, format_func=lambda s: pretty_names.get(s, s), default=estacoes_boas
+    )
+
+    df_long = pd.melt(
+        pols_out[(pols_out['date'] >= pd.to_datetime(selected_date)) & (pols_out['station'].isin(selected_stations))],
+        id_vars=["station", "date"],                 # columns to keep
+        value_vars=["pm25", "no", "no2", "nox", "o3"],  # pollutants
+        var_name="pollutant",
+        value_name="concentration"
+    )
+
+    df_long = df_long[df_long['pollutant'].isin(selected_pollutants)]
+
+    df_long['station'] = df_long['station'].map(pretty_names)
+    df_long['pollutant'] = df_long['pollutant'].map(pollutant_labels)
+    df_long['station_pollutant'] = df_long['station'] + " | " + df_long['pollutant']
+    df_long = df_long.drop(columns=['station', 'pollutant'])
+
+    st.line_chart(df_long, x='date', y='concentration', color='station_pollutant')
 
 with pm_tab:
     pm_df = pols_out[['station', 'date', 'pm25']].copy()
